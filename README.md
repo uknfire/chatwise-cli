@@ -45,11 +45,21 @@ uv run chatwise-cli export pzd4akfrcw --format json --output exports/pzd4akfrcw.
 uv run chatwise-cli export pzd4akfrcw --format markdown --output exports/pzd4akfrcw.md
 ```
 
-导出全部聊天：
+Markdown 导出只保留模型信息；用户消息用引用块显示，附件和引用以超链接显示。
+
+导出全部聊天为单个 JSON：
 
 ```bash
 uv run chatwise-cli export --all --output exports/all-chats.json
 ```
+
+导出全部聊天为多个 Markdown 文件：
+
+```bash
+uv run chatwise-cli export --all --format markdown --output exports/chats
+```
+
+Markdown 文件名使用 `YYMMDD-聊天标题.md`；标题重复时自动追加 `-2`、`-3`。
 
 从聊天末尾向前提取指定名称的代码块：
 

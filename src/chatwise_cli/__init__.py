@@ -8,6 +8,7 @@ from typing import Any
 import click
 
 from .chat_ops import extract_named_code_block_from_chat, update_chat_title
+from .markdown_export import render_markdown, write_markdown_exports
 
 DEFAULT_DATA_DIR = Path("~/Library/Application Support/app.chatwise").expanduser()
 DEFAULT_DB_PATH = DEFAULT_DATA_DIR / "app.db"
@@ -180,77 +181,6 @@ def dump_json(payload: Any) -> str:
     return json.dumps(payload, ensure_ascii=False, indent=2)
 
 
-def clean_message_content(content: str) -> str:
-    lines = []
-    for line in content.splitlines():
-        if line.lstrip().startswith("@message_part::"):
-            continue
-        lines.append(line)
-    cleaned = "\n".join(lines).strip()
-    return cleaned or content
-
-
-def render_markdown(export_data: dict[str, Any]) -> str:
-    chat = export_data["chat"]
-    messages = export_data["messages"]
-
-    lines = [
-        f"# {chat['title']}",
-        "",
-        f"- chat_id: `{chat['id']}`",
-        f"- created_at: {chat['created_at'] or ''}",
-        f"- updated_at: {chat['updated_at'] or ''}",
-        f"- model: `{chat['model'] or ''}`",
-        f"- assistant_id: `{chat['assistant_id'] or ''}`",
-        "",
-    ]
-
-    if chat.get("system_instruction"):
-        lines.extend(
-            [
-                "## System Instruction",
-                "",
-                "```text",
-                chat["system_instruction"],
-                "```",
-                "",
-            ]
-        )
-
-    for index, message in enumerate(messages, start=1):
-        lines.extend(
-            [
-                f"## {index}. {message['role']}",
-                "",
-                f"- message_id: `{message['id']}`",
-                f"- created_at: {message['created_at'] or ''}",
-                f"- model: `{message['model'] or ''}`",
-                "",
-                clean_message_content(message["content"]),
-                "",
-            ]
-        )
-
-        extra_fields = {
-            "files": message["files"],
-            "generated_files": message["generated_files"],
-            "citations": message["citations"],
-            "web_search_result": message["web_search_result"],
-        }
-        non_empty = {key: value for key, value in extra_fields.items() if value not in (None, [], {}, "")}
-        if non_empty:
-            lines.extend(
-                [
-                    "```json",
-                    dump_json(non_empty),
-                    "```",
-                    "",
-                ]
-            )
-
-    return "\n".join(lines).rstrip() + "\n"
-
-
 def write_output(text: str, output: Path | None) -> None:
     if output is None:
         click.echo(text, nl=False)
@@ -321,8 +251,8 @@ def list_chats(ctx: AppContext, limit: int, search: str | None, output_format: s
 )
 @click.option(
     "--output",
-    type=click.Path(path_type=Path, dir_okay=False),
-    help="输出文件路径；导出全部聊天时必须指定。",
+    type=click.Path(path_type=Path),
+    help="输出路径；全量 Markdown 导出时为目录，其余模式为文件。",
 )
 @click.pass_obj
 def export_chat(
@@ -338,9 +268,12 @@ def export_chat(
             raise click.ClickException("使用 --all 时不能同时指定 session-id")
         if output is None:
             raise click.ClickException("导出全部聊天时必须指定 --output")
-        if output_format != "json":
-            raise click.ClickException(f"暂不支持的格式: {output_format}")
-        write_output(dump_json(fetch_all_exports(ctx.db_path)), output)
+        exports = fetch_all_exports(ctx.db_path)
+        if output_format == "markdown":
+            # 修复全量 Markdown 导出语义：每个聊天应生成独立 md 文件，避免挤在单个文档里难以检索。
+            write_markdown_exports(exports, output)
+            return
+        write_output(dump_json(exports), output)
         return
 
     if session_id is None:
