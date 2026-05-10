@@ -7,6 +7,8 @@ from typing import Any
 
 import click
 
+from .chat_ops import extract_named_code_block_from_chat, update_chat_title
+
 DEFAULT_DATA_DIR = Path("~/Library/Application Support/app.chatwise").expanduser()
 DEFAULT_DB_PATH = DEFAULT_DATA_DIR / "app.db"
 
@@ -273,7 +275,7 @@ def cli(ctx: click.Context, db_path: Path) -> None:
     ctx.obj = AppContext(db_path=db_path)
 
 
-@cli.command("list-chats")
+@cli.command("list")
 @click.option("--limit", default=20, show_default=True, type=click.IntRange(1, 1_000_000))
 @click.option("--search", help="按 chat id 或标题模糊搜索。")
 @click.option(
@@ -307,8 +309,9 @@ def list_chats(ctx: AppContext, limit: int, search: str | None, output_format: s
         )
 
 
-@cli.command("export-chat")
-@click.argument("chat_id")
+@cli.command("export")
+@click.argument("session_id", required=False)
+@click.option("--all", "export_all_flag", is_flag=True, help="导出全部聊天。")
 @click.option(
     "--format",
     "output_format",
@@ -319,39 +322,57 @@ def list_chats(ctx: AppContext, limit: int, search: str | None, output_format: s
 @click.option(
     "--output",
     type=click.Path(path_type=Path, dir_okay=False),
-    help="输出文件路径；不传则打印到 stdout。",
+    help="输出文件路径；导出全部聊天时必须指定。",
 )
 @click.pass_obj
-def export_chat(ctx: AppContext, chat_id: str, output_format: str, output: Path | None) -> None:
-    """导出单个聊天。"""
-    export_data = fetch_chat_export(ctx.db_path, chat_id)
+def export_chat(
+    ctx: AppContext,
+    session_id: str | None,
+    export_all_flag: bool,
+    output_format: str,
+    output: Path | None,
+) -> None:
+    """导出单个聊天，或使用 --all 导出全部聊天。"""
+    if export_all_flag:
+        if session_id is not None:
+            raise click.ClickException("使用 --all 时不能同时指定 session-id")
+        if output is None:
+            raise click.ClickException("导出全部聊天时必须指定 --output")
+        if output_format != "json":
+            raise click.ClickException(f"暂不支持的格式: {output_format}")
+        write_output(dump_json(fetch_all_exports(ctx.db_path)), output)
+        return
+
+    if session_id is None:
+        raise click.ClickException("缺少参数: session-id，或使用 --all 导出全部聊天")
+
+    export_data = fetch_chat_export(ctx.db_path, session_id)
     if output_format == "markdown":
         write_output(render_markdown(export_data), output)
         return
     write_output(dump_json(export_data), output)
 
 
-@cli.command("export-all")
-@click.option(
-    "--format",
-    "output_format",
-    type=click.Choice(["json"], case_sensitive=False),
-    default="json",
-    show_default=True,
-)
-@click.option(
-    "--output",
-    type=click.Path(path_type=Path, dir_okay=False),
-    required=True,
-    help="输出文件路径。",
-)
+@cli.command("extract")
+@click.argument("chat_id")
+@click.argument("name")
 @click.pass_obj
-def export_all(ctx: AppContext, output_format: str, output: Path) -> None:
-    """导出全部聊天。"""
-    exports = fetch_all_exports(ctx.db_path)
-    if output_format != "json":
-        raise click.ClickException(f"暂不支持的格式: {output_format}")
-    write_output(dump_json(exports), output)
+def extract_chat_block(ctx: AppContext, chat_id: str, name: str) -> None:
+    """从聊天末尾向前提取指定名称的代码块内容。"""
+    content = extract_named_code_block_from_chat(ctx.db_path, chat_id, name)
+    if content is not None:
+        click.echo(content)
+
+
+@cli.command("set-title")
+@click.argument("chat_id")
+@click.argument("title")
+@click.pass_obj
+def set_chat_title(ctx: AppContext, chat_id: str, title: str) -> None:
+    """更新聊天标题，chat id 支持唯一前缀匹配。"""
+    resolved_chat_id, new_title = update_chat_title(ctx.db_path, chat_id, title)
+    click.echo(f"Chat ID   : {resolved_chat_id}")
+    click.echo(f"New Title : {new_title}")
 
 
 def main() -> None:
