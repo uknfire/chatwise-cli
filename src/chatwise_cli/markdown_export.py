@@ -182,17 +182,39 @@ def filename_date_prefix(created_at: str | None) -> str | None:
     return datetime.fromtimestamp(timestamp).strftime("%y%m%d")
 
 
-def write_markdown_exports(exports: list[dict[str, Any]], output_dir: Path) -> None:
+def month_group_name(created_at: str | None) -> str:
+    """把聊天创建时间转换成按月分组目录名。"""
+    timestamp = parse_iso_timestamp(created_at)
+    if timestamp is None:
+        return "unknown"
+    return datetime.fromtimestamp(timestamp).strftime("%Y-%m")
+
+
+def markdown_output_dir(base_dir: Path, created_at: str | None, group: str) -> Path:
+    """根据分组设置计算 Markdown 文件输出目录。"""
+    if group == "none":
+        return base_dir
+    return base_dir / month_group_name(created_at)
+
+
+def write_markdown_exports(
+    exports: list[dict[str, Any]],
+    output_dir: Path,
+    group: str = "month",
+) -> None:
     """把全量聊天导出为多个 Markdown 文件。"""
     output_dir.mkdir(parents=True, exist_ok=True)
-    used_names: set[str] = set()
+    used_names_by_dir: dict[Path, set[str]] = {}
     for export_data in exports:
         chat = export_data["chat"]
+        target_dir = markdown_output_dir(output_dir, chat["created_at"], group)
+        target_dir.mkdir(parents=True, exist_ok=True)
+        used_names = used_names_by_dir.setdefault(target_dir, set())
         filename = safe_filename_from_title(chat["title"], chat["id"])
         date_prefix = filename_date_prefix(chat["created_at"])
         if date_prefix is not None:
             filename = f"{date_prefix}-{filename}"
         # 修复同名标题导出时互相覆盖的问题：重复文件名按 -2、-3 递增。
-        output_path = unique_markdown_path(output_dir, filename, used_names)
+        output_path = unique_markdown_path(target_dir, filename, used_names)
         output_path.write_text(render_markdown(export_data), encoding="utf-8")
     click.echo(f"已写入 {len(exports)} 个 Markdown 文件: {output_dir}")

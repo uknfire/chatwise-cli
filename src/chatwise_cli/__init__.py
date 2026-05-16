@@ -254,6 +254,13 @@ def list_chats(ctx: AppContext, limit: int, search: str | None, output_format: s
     type=click.Path(path_type=Path),
     help="输出路径；全量 Markdown 导出时为目录，其余模式为文件。",
 )
+@click.option(
+    "--group",
+    type=click.Choice(["month", "none"], case_sensitive=False),
+    default="month",
+    show_default=True,
+    help="全量 Markdown 导出的目录分组方式。",
+)
 @click.pass_obj
 def export_chat(
     ctx: AppContext,
@@ -261,6 +268,7 @@ def export_chat(
     export_all_flag: bool,
     output_format: str,
     output: Path | None,
+    group: str,
 ) -> None:
     """导出单个聊天，或使用 --all 导出全部聊天。"""
     if export_all_flag:
@@ -271,7 +279,7 @@ def export_chat(
         exports = fetch_all_exports(ctx.db_path)
         if output_format == "markdown":
             # 修复全量 Markdown 导出语义：每个聊天应生成独立 md 文件，避免挤在单个文档里难以检索。
-            write_markdown_exports(exports, output)
+            write_markdown_exports(exports, output, group=group)
             return
         write_output(dump_json(exports), output)
         return

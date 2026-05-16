@@ -59,7 +59,13 @@ uv run chatwise-cli export --all --output exports/all-chats.json
 uv run chatwise-cli export --all --format markdown --output exports/chats
 ```
 
-Markdown 文件名使用 `YYMMDD-聊天标题.md`；标题重复时自动追加 `-2`、`-3`。
+Markdown 默认按月分组到 `YYYY-MM/` 子目录，文件名使用 `YYMMDD-聊天标题.md`；标题重复时自动追加 `-2`、`-3`。
+
+不按月分组时：
+
+```bash
+uv run chatwise-cli export --all --format markdown --group none --output exports/chats
+```
 
 从聊天末尾向前提取指定名称的代码块：
 
