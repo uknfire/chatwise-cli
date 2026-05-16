@@ -8,3 +8,9 @@ wheels/
 
 # Virtual environments
 .venv
+
+# Local ChatWise data and exported chat history
+exports/
+*.db
+*.sqlite
+*.sqlite3
